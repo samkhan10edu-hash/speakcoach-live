@@ -1,6 +1,13 @@
 // SpeakCoach Live — Deno Deploy Edge Server (100% Free, Zero Card, Native WSS)
 // Mirrors coach_server.py using Gemini Live raw v1beta BidiGenerateContent WebSocket.
 
+declare const Deno: {
+  env: { get(key: string): string | undefined };
+  readTextFile(path: string | URL): Promise<string>;
+  upgradeWebSocket(req: Request): { socket: WebSocket; response: Response };
+  serve(handler: (req: Request) => Response | Promise<Response>): unknown;
+};
+
 const LIVE_MODEL_DEFAULT = (Deno.env.get("GEMINI_LIVE_MODEL") || "gemini-3.8-live").trim();
 const REVIEW_MODEL = (Deno.env.get("GEMINI_REVIEW_MODEL") || "gemini-3-flash-preview").trim();
 const ALLOWED_LIVE_MODELS = new Set(["gemini-3.8-live", "gemini-4-live", "gemini-3.1-flash-live-preview"]);
@@ -50,7 +57,7 @@ const TOOL_LABELS: Record<string, string> = {
   end_call: "Call Ended",
 };
 
-const ttsCache = new Map<string, Uint8Array>();
+const ttsCache = new Map<string, Uint8Array<ArrayBuffer>>();
 const TTS_CACHE_MAX = 64;
 
 const CORS_HEADERS = {
@@ -80,14 +87,14 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-function base64ToBytes(b64: string): Uint8Array {
+function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
+  const out = new Uint8Array(new ArrayBuffer(bin.length));
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
 
-function pcm16ToWav(pcm: Uint8Array, sampleRate = 24000, channels = 1): Uint8Array {
+function pcm16ToWav(pcm: Uint8Array, sampleRate = 24000, channels = 1): Uint8Array<ArrayBuffer> {
   const header = new ArrayBuffer(44);
   const view = new DataView(header);
   const writeStr = (off: number, s: string) => {
@@ -106,7 +113,7 @@ function pcm16ToWav(pcm: Uint8Array, sampleRate = 24000, channels = 1): Uint8Arr
   view.setUint16(34, 16, true);
   writeStr(36, "data");
   view.setUint32(40, pcm.length, true);
-  const wav = new Uint8Array(44 + pcm.length);
+  const wav = new Uint8Array(new ArrayBuffer(44 + pcm.length));
   wav.set(new Uint8Array(header), 0);
   wav.set(pcm, 44);
   return wav;
@@ -232,7 +239,7 @@ function geminiWsUrl(apiKey: string): string {
   return `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
 }
 
-async function synthesizePreviewWav(text: string, voiceId: string, accent: string): Promise<Uint8Array> {
+async function synthesizePreviewWav(text: string, voiceId: string, accent: string): Promise<Uint8Array<ArrayBuffer>> {
   const cacheKey = `${voiceId}|${accent}|${text}`;
   const cached = ttsCache.get(cacheKey);
   if (cached) return cached;
@@ -402,7 +409,7 @@ function handleLiveWs(req: Request): Response {
   client.onclose = cleanup;
   client.onerror = cleanup;
 
-  client.onmessage = (ev) => {
+  client.onmessage = (ev: MessageEvent) => {
     if (closed) return;
     if (ev.data instanceof ArrayBuffer) {
       if (gemini && gemini.readyState === WebSocket.OPEN) {
