@@ -1,0 +1,10 @@
+{
+  "name": "SpeakCoach — Live Voice Studio",
+  "short_name": "SpeakCoach",
+  "description": "Real-time English & vocabulary voice coach powered by Gemini Live.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070708",
+  "theme_color": "#070708",
+  "orientation": "portrait"
+}

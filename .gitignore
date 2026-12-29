@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+*.wav
+*.log
+.venv/
+venv/
+cloudflared.exe
+ngrok.exe
+
+
